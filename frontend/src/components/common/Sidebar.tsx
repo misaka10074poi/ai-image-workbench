@@ -70,7 +70,7 @@ const Sidebar: React.FC<{ collapsed: boolean; onToggle: () => void }> = ({
 
             {!collapsed && (
                 <div className="p-4 border-t border-white/10 text-xs text-teal-100/55">
-                    v1.1.0 · desktop
+                    v1.0.1 · desktop
                 </div>
             )}
         </aside>
