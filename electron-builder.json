@@ -1,0 +1,50 @@
+{
+  "appId": "com.ai-image-workbench.app",
+  "productName": "AI跑图工作台",
+  "directories": {
+    "output": "dist-electron"
+  },
+  "forceCodeSigning": false,
+  "files": [
+    "electron/**/*",
+    "backend/**/*",
+    "frontend/dist/**/*",
+    "node_modules/**/*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "frontend/dist",
+      "to": "frontend/dist"
+    }
+  ],
+  "win": {
+    "signAndEditExecutable": false,
+    "target": [
+      {
+        "target": "dir",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "frontend/public/icon.png",
+    "requestedExecutionLevel": "asInvoker",
+    "sign": false,
+    "signingHashAlgorithms": []
+  },
+  "mac": {
+    "target": "dmg",
+    "icon": "frontend/public/icon.png",
+    "category": "public.app-category.productivity"
+  },
+  "linux": {
+    "target": "AppImage",
+    "icon": "frontend/public/icon.png",
+    "category": "Utility"
+  },
+  "publish": [
+    {
+      "provider": "generic",
+      "url": "https://your-update-server.com/updates"
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+---
+title: AI 跑图工作台 - 数据结构与接口类图
+---
+
+## 1. 核心数据模型类图
+
+```mermaid
+classDiagram
+    class Prompt {
+        +string id
+        +string title
+        +string content
+        +string folderId
+        +string[] tags
+        +Date createdAt
+        +Date updatedAt
+        +Date deletedAt
+    }
+    
+    class ReferenceImage {
+        +string id
+        +string name
+        +string file
+        +string thumbnail
+        +string folderId
+        +string[] tags
+        +number width
+        +number height
+        +number byteLength
+        +string hash
+        +Date createdAt
+        +Date deletedAt
+    }
+    
+    class Job {
+        +string id
+        +string promptId
+        +string promptSnapshot
+        +string[] referenceImageIds
+        +string ratio
+        +string size
+        +string model
+        +string quality
+        +JobStatus status
+        +number attempt
+        +number maxRetries
+        +string keyId
+        +Date createdAt
+        +Date startedAt
+        +Date completedAt
+        +number durationMs
+        +string error
+        +string resultImageId
+    }
+    
+    class ResultImage {
+        +string id
+        +string file
+        +string thumbnail
+        +string promptId
+        +string jobId
+        +string promptSnapshot
+        +string[] referenceImageIds
+        +ReferenceSnapshot[] referenceSnapshots
+        +string[] tags
+        +string ratio
+        +number width
+        +number height
+        +string model
+        +string quality
+        +string remoteUrl
+        +Date createdAt
+        +number durationMs
+        +number attemptCount
+    }
+    
+    class ReferenceSnapshot {
+        +string id
+        +string name
+        +string thumbnail
+    }
+    
+    class ApiKey {
+        +string id
+        +string name
+        +string keyValue
+        +boolean enabled
+        +Date lastUsedAt
+        +string lastError
+        +boolean busy
+    }
+    
+    class ApiService {
+        +string id
+        +string name
+        +string apiBase
+        +string model
+        +string quality
+        +boolean enabled
+        +number maxConcurrency
+    }
+    
+    class AppLog {
+        +string id
+        +string level
+        +string source
+        +string message
+        +string details
+        +Date createdAt
+    }
+    
+    class Folder {
+        +string id
+        +string name
+        +string parentId
+        +string type
+    }
+    
+    Prompt "1" --> "*" Job : creates
+    Job "1" --> "0..1" ResultImage : produces
+    ReferenceImage "*" --> "*" Job : used by
+    ResultImage --> ReferenceSnapshot : snapshots
+    Job --> ApiKey : uses
+    Job --> AppLog : has logs
+```
+
+## 2. API 客户端类图
+
+```mermaid
+classDiagram
+    class ApiClient {
+        -string apiBase
+        -string model
+        -string quality
+        +generateImage(request: GenerateRequest): Promise~GenerateResponse~
+        +testConnection(apiKey: string): Promise~boolean~
+        +listModels(apiKey: string): Promise~string[]~
+    }
+    
+    class GenerateRequest {
+        +string prompt
+        +string[] referenceImageIds
+        +string size
+        +string quality
+        +string apiKey
+    }
+    
+    class GenerateResponse {
+        +Buffer imageBuffer
+        +string source
+        +string remoteUrl
+        +number width
+        +number height
+    }
+    
+    class ApiService {
+        +string id
+        +string name
+        +string apiBase
+        +string model
+        +string quality
+        +boolean enabled
+        +number maxConcurrency
+    }
+    
+    ApiClient --> GenerateRequest : creates
+    ApiClient --> GenerateResponse : returns
+    ApiClient --> ApiService : uses config
+```
+
+## 3. 队列管理器类图
+
+```mermaid
+classDiagram
+    class QueueManager {
+        -boolean isPaused
+        -Map activeJobs
+        +schedule(): void
+        +pause(): void
+        +resume(): void
+        +cancelQueued(jobIds: string[]): void
+        -hasFreeKey(): boolean
+        -getFirstFreeKey(): ApiKey
+        -hasQueuedJob(): boolean
+        -getFirstQueuedJob(): Job
+        -runJobAsync(job, key): Promise~void~
+        -handleSuccess(job, result): Promise~void~
+        -handleFailure(job, error): Promise~void~
+    }
+    
+    class Job {
+        +string id
+        +JobStatus status
+        +string keyId
+        +number attempt
+    }
+    
+    class ApiKey {
+        +string id
+        +boolean enabled
+        +boolean busy
+        +string lastError
+    }
+    
+    QueueManager --> Job : manages
+    QueueManager --> ApiKey : allocates
+```
+
+## 4. 服务层类图
+
+```mermaid
+classDiagram
+    class ApiClient {
+        +generateImage(request): Promise
+        +testConnection(apiKey): Promise
+    }
+    
+    class QueueManager {
+        +schedule(): void
+        +pause(): void
+        +resume(): void
+    }
+    
+    class ThumbnailService {
+        +generateThumbnail(source, target, options): Promise~string~
+        +batchGenerate(fileList): Promise~string[]~
+    }
+    
+    class FileService {
+        +copyFile(src, dest): Promise~string~
+        +calculateHash(filePath): Promise~string~
+        +deleteFile(path): Promise~void~
+    }
+    
+    class LogService {
+        +info(source, message, details): void
+        +warn(source, message, details): void
+        +error(source, message, details): void
+    }
+    
+    class Database {
+        +initialize(): void
+        +getConnection(): BetterSQLite3.Database
+    }
+    
+    ApiClient --> LogService : uses
+    QueueManager --> ApiClient : uses
+    QueueManager --> LogService : uses
+    ThumbnailService --> FileService : uses
+```
+
+## 5. 前端状态管理 Store 类图
+
+```mermaid
+classDiagram
+    class usePromptStore {
+        +Prompt[] prompts
+        +fetchPrompts(): Promise~void~
+        +createPrompt(data): Promise~void~
+        +updatePrompt(id, data): Promise~void~
+        +deletePrompt(id): Promise~void~
+        +importPrompts(files): Promise~void~
+    }
+    
+    class useReferenceStore {
+        +ReferenceImage[] references
+        +uploadReference(file): Promise~void~
+        +deleteReference(id): Promise~void~
+        +fetchReferences(): Promise~void~
+    }
+    
+    class useJobStore {
+        +Job[] jobs
+        +isPaused: boolean
+        +fetchJobs(): Promise~void~
+        +submitJobs(request): Promise~void~
+        +pauseQueue(): Promise~void~
+        +resumeQueue(): Promise~void~
+    }
+    
+    class useResultStore {
+        +ResultImage[] results
+        +fetchResults(): Promise~void~
+        +addTags(ids, tags): Promise~void~
+        +removeTags(ids, tags): Promise~void~
+        +rerunJob(id, options): Promise~void~
+    }
+    
+    class useSettingStore {
+        +Settings settings
+        +apiKeys: ApiKey[]
+        +fetchSettings(): Promise~void~
+        +testApiKey(key): Promise~boolean~
+        +addApiKey(key): Promise~void~
+        +toggleKeyEnabled(id): Promise~void~
+    }
+```

@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build outputs
+frontend/dist/
+dist/
+dist-electron/
+out/
+release/
+releases/
+*.asar
+*.asar.*
+*.exe
+*.dll
+*.pak
+*.bin
+*.zip
+
+# Runtime data and secrets
+app-data/
+**/app-data/
+database/
+logs/
+references/
+results/
+thumbnails/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+key.txt
+settings.local.json
+
+# Local caches and temp files
+.cache/
+.vite/
+.tmp/
+.tmp-*/
+tmp/
+temp/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS/editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

@@ -1,0 +1,139 @@
+---
+title: AI 跑图工作台 - 程序调用流程时序图
+---
+
+## 1. 提交跑图任务流程
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant UI as JobsPage
+    participant API as Express API
+    participant QM as QueueManager
+    participant AC as ApiClient
+    participant DB as SQLite
+    participant EXT as gpt-image-2 API
+
+    U->>UI: 选择提示词和参考图，点击提交
+    UI->>UI: 显示确认对话框（任务数、比例、并发数）
+    U->>UI: 确认提交
+    UI->>API: POST /api/jobs/batch-create
+    API->>DB: 批量插入 Job 记录（status=queued）
+    DB-->>API: 返回创建的 Job 列表
+    API->>QM: 触发 schedule()
+    QM->>DB: 查询 queued 任务和空闲 Key
+    loop 每个空闲 Key
+        QM->>DB: 更新 Job.status = running, 分配 keyId
+        QM->>AC: runJob(job, key)
+        AC->>EXT: POST /v1/images/generations 或 /v1/images/edits
+        EXT-->>AC: 返回 url 或 b64_json
+        AC->>AC: 下载图片或解码 base64
+        AC->>DB: 保存 ResultImage 记录
+        AC->>QM: 标记任务成功，触发下一个 schedule()
+    end
+    QM-->>API: 返回任务状态
+    API-->>UI: 返回提交结果
+    UI->>UI: 刷新队列日志页面
+```
+
+## 2. 参考图上传流程
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant UI as ReferencesPage
+    participant API as Express API
+    participant FS as FileService
+    participant TS as ThumbnailService
+    participant DB as SQLite
+
+    U->>UI: 选择参考图文件
+    UI->>API: POST /api/references/upload（multipart）
+    API->>FS: 计算文件 hash（SHA-256）
+    FS-->>API: 返回 hash
+    API->>DB: 查询相同 hash 的参考图
+    alt 已存在
+        API-->>UI: 返回已存在提示
+    else 不存在
+        API->>FS: 复制文件到 references/ 目录
+        FS-->>API: 返回新文件路径
+        API->>TS: 生成缩略图（保存到 thumbnails/）
+        TS-->>API: 返回缩略图路径
+        API->>DB: 插入 ReferenceImage 记录
+        DB-->>API: 返回新记录
+        API-->>UI: 返回成功
+        UI->>UI: 刷新参考图库
+    end
+```
+
+## 3. 应用启动恢复流程
+
+```mermaid
+sequenceDiagram
+    participant Main as Electron Main
+    participant Server as Express Server
+    participant DB as SQLite
+    participant QM as QueueManager
+
+    Main->>Server: 启动 Express 服务
+    Server->>DB: 初始化数据库（创建表如果不存在）
+    DB-->>Server: 数据库就绪
+    Server->>DB: 查询 running 和 retrying 状态的任务
+    DB-->>Server: 返回中断的任务列表
+    Server->>DB: 将这些任务状态更新为 interrupted
+    Server->>QM: 初始化队列调度器
+    QM->>DB: 加载 queued 任务
+    QM->>QM: 开始监听队列事件
+    Server-->>Main: 服务启动完成
+    Main->>Main: 创建浏览器窗口，加载前端
+```
+
+## 4. 任务队列调度流程
+
+```mermaid
+sequenceDiagram
+    participant QM as QueueManager
+    participant DB as SQLite
+    participant Key as ApiKey
+    participant Job as Job
+
+    QM->>DB: schedule() 被调用
+    loop 当有空闲 Key 且有排队任务
+        QM->>DB: 获取第一个空闲 Key
+        QM->>DB: 获取第一个排队任务
+        QM->>DB: 更新 Job.status = 'running'
+        QM->>DB: 更新 Job.keyId = key.id
+        QM->>DB: 更新 Job.startedAt = now()
+        QM->>QM: 异步执行 runJobAsync()
+        QM->>DB: 释放 Key（key.busy = false）
+        QM->>DB: 递归调用 schedule()
+    end
+```
+
+## 5. API 调用封装流程
+
+```mermaid
+sequenceDiagram
+    participant QM as QueueManager
+    participant AC as ApiClient
+    participant API as gpt-image-2 API
+    participant FS as FileSystem
+
+    QM->>AC: runJob(job, key)
+    alt 无参考图
+        AC->>API: POST /v1/images/generations (JSON)
+    else 有参考图
+        AC->>API: POST /v1/images/edits (multipart/form-data)
+    end
+    API-->>AC: 返回 {data: [{url 或 b64_json}]}
+    alt 返回 url
+        AC->>AC: 下载远程图片
+        AC->>FS: 保存图片到 results/
+        AC->>FS: 生成缩略图到 thumbnails/
+    else 返回 b64_json
+        AC->>AC: 解码 base64
+        AC->>FS: 保存图片到 results/
+        AC->>FS: 生成缩略图到 thumbnails/
+    end
+    AC-->>QM: 返回成功
+```
